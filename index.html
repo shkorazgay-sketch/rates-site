@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>نرخی دۆلار بە دینار</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="نرخی دۆلار">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#e5ece6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#09130f" media="(prefers-color-scheme: dark)">
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800;900&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -18,8 +26,8 @@
   --bg:#09130f;--surface:#101e1a;--ink:#e6efe8;--mute:#8aa399;--line:#223a33;
   --note1:#1b5144;--note2:#0a211c;--gold:#f0c24a;--gold-ink:#f0c24a;--up:#58d69b;--down:#ff8a84;color-scheme:dark}
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:"Vazirmatn",system-ui,sans-serif;line-height:1.6;
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{margin:0;min-height:100vh;min-height:100dvh;-webkit-tap-highlight-color:transparent;background:var(--bg);color:var(--ink);font-family:"Vazirmatn",system-ui,sans-serif;line-height:1.6;
   padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
 .wrap{max-width:520px;margin:0 auto;padding:18px 16px 70px}
 
@@ -65,6 +73,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
 .field input:focus{outline:none}
 .field:focus-within{border-color:var(--gold)}
 
+.wr{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+.wr:first-child{border-top:0}
+.wf{font-size:1.6rem;line-height:1}
+.wn{flex:1;min-width:0;display:flex;flex-direction:column}
+.wn b{font-weight:600;font-size:.95rem}
+.wn small,.wv small{font-size:.75rem;color:var(--mute)}
+.wv{display:flex;flex-direction:column;direction:ltr;text-align:left;font-variant-numeric:tabular-nums}
+.wv b{font-size:1.1rem;font-weight:800}
+.v small{font-size:.8rem;color:var(--mute);font-weight:600}
+.sub{margin:-6px 0 6px;font-size:.8rem;color:var(--mute)}
+.attr{margin:12px 0 0;font-size:.72rem;color:var(--mute)}
+.attr a{color:inherit}
 .credit{text-align:center;margin:34px 0 0;font-weight:600;font-size:.95rem;color:var(--gold-ink)}
 .credit::before{content:"";display:block;width:36px;height:2px;background:var(--gold);margin:0 auto 12px;border-radius:2px}
 .hide{display:none}
@@ -103,6 +123,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
       <div class="field"><label for="usd">دۆلار</label><input id="usd" inputmode="decimal" autocomplete="off" value="١٠٠"></div>
       <div class="field"><label for="iqd">دینار</label><input id="iqd" inputmode="decimal" autocomplete="off"></div>
     </div>
+  </section>
+
+  <section class="card">
+    <h2>نرخی دراوەکانی جیهان</h2>
+    <p class="sub">بەرامبەر دینار، بەپێی نرخی بازاڕی دۆلار</p>
+    <div id="worldList"></div>
+    <p class="spread" id="worldMsg">لە بارکردندایە...</p>
+    <p class="attr"><a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a></p>
   </section>
 
   <p class="credit">دروستکراوە لەلایەن (شکۆ ڕەزگەیی)</p>
@@ -160,7 +188,7 @@ async function load(){
     if (!d.main) throw new Error('x');
   } catch (e) { if (!rate) $('clock').textContent = 'پەیوەندی نییە'; return; }
 
-  rate = d.main;
+  rate = d.main; window.lastD = d; renderWorld();
   if (shown !== d.main) roll($('price'), d.main);
   const dl = trackDelta(d.main), el = $('delta');
   if (dl) { el.className = 'delta ' + (dl > 0 ? 'up' : 'down'); el.textContent = (dl > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(dl)) + ' لە گۆڕانکارییەکەی پێشوو'; }
@@ -182,6 +210,53 @@ $('theme').addEventListener('click', () => {
   const dark = r.getAttribute('data-theme') === 'dark' || (!r.getAttribute('data-theme') && matchMedia('(prefers-color-scheme:dark)').matches);
   r.setAttribute('data-theme', dark ? 'light' : 'dark');
 });
+
+// ---- نرخی دراوەکانی جیهان (بەشی نوێ و سەربەخۆ) ----
+const WORLD = [
+  ['EUR','یۆرۆ','🇪🇺'], ['GBP','پاوەندی بەریتانی','🇬🇧'], ['TRY','لیرەی تورکی','🇹🇷'], ['AED','دیرهەمی ئیمارات','🇦🇪'],
+  ['SAR','ڕیاڵی سعودی','🇸🇦'], ['KWD','دیناری کوەیتی','🇰🇼'], ['JOD','دیناری ئوردنی','🇯🇴'], ['QAR','ڕیاڵی قەتەر','🇶🇦'],
+  ['EGP','پاوەندی میسری','🇪🇬'], ['CAD','دۆلاری کەنەدی','🇨🇦'], ['AUD','دۆلاری ئوسترالی','🇦🇺'], ['CHF','فرەنکی سویسری','🇨🇭'],
+  ['SEK','کرۆنی سویدی','🇸🇪'], ['CNY','یوانی چین','🇨🇳'], ['JPY','یەنی ژاپۆن','🇯🇵'], ['RUB','ڕوبڵی ڕووسیا','🇷🇺'], ['INR','ڕوپیەی هیند','🇮🇳']
+];
+let worldRates = null;
+const fmtD = n => n >= 100 ? fmt(n) : kd((+n.toFixed(n >= 10 ? 1 : 2)).toString());
+function renderWorld(){
+  const box = $('worldList'), d = window.lastD;
+  if (!box || !rate) return;
+  const tom = (name, v, sub) => '<div class="wr"><span class="wf">🇮🇷</span><div class="wn"><b>' + name + '</b><small>١ ملیۆن تمەن</small></div><div class="wv"><b>' + fmt(v) + ' دینار</b><small>' + sub + '</small></div></div>';
+  let rows = '';
+  if (d && d.toman) rows += tom('تمەنی ئێران (نەقد)', rate * 1e6 / d.toman, '$١٠٠ = ' + fmt(d.toman) + ' تمەن');
+  if (d && d.tomanTransfer) rows += tom('تمەنی ئێران (حەوالە)', (rate / 100) / d.tomanTransfer * 1e6, '$١ = ' + fmt(d.tomanTransfer) + ' تمەن');
+  if (worldRates) {
+    rows += WORLD.filter(w => worldRates[w[0]]).map(w => {
+      const usd = 1 / worldRates[w[0]];
+      return '<div class="wr"><span class="wf">' + w[2] + '</span><div class="wn"><b>' + w[1] + '</b><small>' + w[0] + '</small></div><div class="wv"><b>' + fmtD(usd * rate / 100) + ' دینار</b><small>$' + kd((+usd.toFixed(usd < 1 ? 3 : 2)).toString()) + '</small></div></div>';
+    }).join('');
+  }
+  if (!rows) return;
+  if (box.dataset.k !== rows) { box.innerHTML = rows; box.dataset.k = rows; }
+  if (worldRates) $('worldMsg').textContent = '';
+}
+async function loadWorld(){
+  try {
+    let c = null;
+    try { c = JSON.parse(localStorage.getItem('worldRates') || 'null'); } catch (e) {}
+    if (c && Date.now() - c.t < 3600000) { worldRates = c.r; }
+    else {
+      const r = await fetch('https://open.er-api.com/v6/latest/USD');
+      const d = await r.json();
+      if (d.result !== 'success') throw new Error('x');
+      worldRates = d.rates;
+      try { localStorage.setItem('worldRates', JSON.stringify({ t: Date.now(), r: d.rates })); } catch (e) {}
+    }
+  } catch (e) {
+    try { const c = JSON.parse(localStorage.getItem('worldRates') || 'null'); if (c) worldRates = c.r; } catch (e2) {}
+    if (!worldRates) $('worldMsg').textContent = 'نەتوانرا نرخی دراوەکان بخوێنرێتەوە';
+  }
+  renderWorld();
+}
+loadWorld(); setInterval(loadWorld, 3600000); setInterval(renderWorld, 3000);
+
 </script>
 </body>
 </html>
