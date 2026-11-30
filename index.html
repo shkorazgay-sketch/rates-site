@@ -91,6 +91,16 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
 .fb{display:flex;align-items:center;justify-content:center;gap:6px;direction:ltr;margin:8px 0 0;font-size:.78rem;color:var(--mute)}
 .fb a{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;padding:4px 8px}
 .fb svg{flex:none}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 14px;padding:2px 16px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{width:auto;height:auto;padding:6px 15px;font-size:.88rem;white-space:nowrap;flex:none}
+.chip.active{background:var(--gold);border-color:var(--gold);color:#1a1405;font-weight:800}
+.chip:disabled{opacity:.4;cursor:default}
+#refresh svg{display:block;margin:auto}
+#refresh.spin svg{animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.grp{margin:14px 0 0;font-size:.78rem;font-weight:800;color:var(--gold-ink)}
+.grp:first-child{margin-top:0}
 .hide{display:none}
 </style>
 </head>
@@ -100,14 +110,17 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
     <div class="brand"><span class="sun" aria-hidden="true"></span><h1>نرخی دۆلار</h1></div>
     <div class="tools">
       <span class="pill"><i class="dot"></i><span id="clock">...</span></span>
+      <button id="refresh" type="button" aria-label="نوێکردنەوە"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
       <button id="theme" type="button" aria-label="گۆڕینی ڕووناک و تاریک">◐</button>
     </div>
   </header>
 
+  <nav class="chips" id="chips" aria-label="شار"></nav>
+
   <section class="banknote" aria-live="polite">
     <svg class="rosette" id="rosette" viewBox="-150 -150 300 300" aria-hidden="true"></svg>
     <span class="corner">$١٠٠</span>
-    <p class="cap">١٠٠ دۆلار بە دینار</p>
+    <p class="cap" id="cap">١٠٠ دۆلار بە دینار</p>
     <div class="amount"><span class="price" id="price">–</span><span class="unit">دینار</span></div>
     <p class="delta" id="delta"></p>
   </section>
@@ -127,6 +140,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
       <div class="field"><label for="usd">دۆلار</label><input id="usd" inputmode="decimal" autocomplete="off" value="١٠٠"></div>
       <div class="field"><label for="iqd">دینار</label><input id="iqd" inputmode="decimal" autocomplete="off"></div>
     </div>
+  </section>
+
+  <section class="card hide" id="metalsCard">
+    <h2>کانزا</h2>
+    <p class="sub" id="metalsSub"></p>
+    <div id="metalsList"></div>
   </section>
 
   <section class="card">
@@ -163,11 +182,12 @@ function roll(el, to){
   })(t0);
 }
 
-function trackDelta(v){
+function trackDelta(v, key){
+  const k = 'prevRate_' + key;
   try {
-    const s = JSON.parse(localStorage.getItem('prevRate') || 'null');
-    if (!s) { localStorage.setItem('prevRate', JSON.stringify({ v })); return null; }
-    if (s.v !== v) { const o = { v, d: v - s.v }; localStorage.setItem('prevRate', JSON.stringify(o)); return o.d; }
+    const s = JSON.parse(localStorage.getItem(k) || 'null');
+    if (!s) { localStorage.setItem(k, JSON.stringify({ v })); return null; }
+    if (s.v !== v) { const o = { v, d: v - s.v }; localStorage.setItem(k, JSON.stringify(o)); return o.d; }
     return s.d || null;
   } catch (e) { return null; }
 }
@@ -182,39 +202,106 @@ $('iqd').addEventListener('input', () => {
   $('usd').value = isFinite(v) && rate ? kd(+(v * 100 / rate).toFixed(2)) : '';
 });
 
-async function load(){
-  let d;
-  try {
-    let r = null;
-    if (API) { try { r = await fetch(API); if (!r.ok) r = null; } catch (e) { r = null; } }
-    if (!r) r = await fetch('api/rates?t=' + Date.now());
-    if (!r.ok) throw new Error('x');
-    d = await r.json();
-    if (!d.main) throw new Error('x');
-  } catch (e) { if (!rate) $('clock').textContent = 'پەیوەندی نییە'; return; }
+const CITIES = [['main', 'بازاڕ'], ['sulaymaniyah', 'سلێمانی'], ['erbil', 'هەولێر'], ['duhok', 'دهۆک'], ['baghdad', 'بەغدا']];
+let city = 'main';
+try { city = localStorage.getItem('city') || 'main'; } catch (e) {}
+const hm = iso => kd(new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
 
-  rate = d.main; window.lastD = d; renderWorld();
-  if (shown !== d.main) roll($('price'), d.main);
-  const dl = trackDelta(d.main), el = $('delta');
+async function fetchData(){
+  let r = null;
+  if (API) { try { r = await fetch(API); if (!r.ok) r = null; } catch (e) { r = null; } }
+  if (!r) r = await fetch('api/rates?t=' + Date.now());
+  if (!r.ok) throw new Error('x');
+  return r.json();
+}
+
+function effectiveCity(d){
+  let key = city;
+  if (key !== 'main' && !d[key]) key = 'main';
+  if (key === 'main' && !d.main) key = 'sulaymaniyah';
+  return key;
+}
+
+function renderChips(d, active){
+  const html = CITIES.map(c => {
+    const has = c[0] === 'main' ? !!d.main : !!d[c[0]];
+    return '<button type="button" class="chip' + (c[0] === active ? ' active' : '') + '"' + (has ? '' : ' disabled') + ' data-c="' + c[0] + '">' + c[1] + '</button>';
+  }).join('');
+  const box = $('chips');
+  if (box.dataset.k !== html) { box.innerHTML = html; box.dataset.k = html; }
+}
+$('chips').addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('button[data-c]');
+  if (!b || b.disabled) return;
+  city = b.dataset.c;
+  try { localStorage.setItem('city', city); } catch (er) {}
+  if (window.lastD) apply(window.lastD);
+});
+
+function apply(d){
+  const key = effectiveCity(d), value = key === 'main' ? d.main : d[key];
+  rate = value;
+  renderChips(d, key);
+  $('cap').textContent = '١٠٠ دۆلار، ' + (key === 'main' ? 'نرخی بازاڕ' : CITIES.find(c => c[0] === key)[1]);
+  if (shown !== value) roll($('price'), value);
+  const dl = trackDelta(value, key), el = $('delta');
   if (dl) { el.className = 'delta ' + (dl > 0 ? 'up' : 'down'); el.textContent = (dl > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(dl)) + ' لە گۆڕانکارییەکەی پێشوو'; }
   else { el.textContent = ''; el.className = 'delta'; }
 
   const has = d.sulaymaniyah || d.sulaymaniyahBuy;
   $('sulyCard').classList.toggle('hide', !has);
   $('sell').textContent = d.sulaymaniyah ? fmt(d.sulaymaniyah) : '–';
-  $('buy').textContent = d.sulaymaniyahBuy ? fmt(d.sulaymaniyahBuy) : '–';
+  $('buy').textContent = d.sulaymaniyahBuy ? (d.sulaymaniyahBuyEst ? '≈ ' : '') + fmt(d.sulaymaniyahBuy) : '–';
   $('spread').textContent = d.sulaymaniyah && d.sulaymaniyahBuy ? 'جیاوازی کڕین و فرۆشتن: ' + fmt(d.sulaymaniyah - d.sulaymaniyahBuy) : '';
 
-  if (d.updatedAt) $('clock').textContent = 'نوێکراوەتەوە ' + kd(new Date(d.updatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
-  convert();
+  const t = (d.times && d.times[key]) || d.updatedAt;
+  if (t) $('clock').textContent = 'نوێکراوەتەوە ' + hm(t);
+  convert(); renderWorld(); renderMetals(d);
+}
+
+async function load(){
+  let d;
+  try { d = await fetchData(); if (!d.main && !d.sulaymaniyah) throw new Error('x'); }
+  catch (e) { if (!rate) $('clock').textContent = 'پەیوەندی نییە'; return; }
+  window.lastD = d;
+  apply(d);
 }
 load(); setInterval(load, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+$('refresh').addEventListener('click', () => { $('refresh').classList.add('spin'); setTimeout(() => location.reload(), 250); });
 
 $('theme').addEventListener('click', () => {
   const r = document.documentElement;
   const dark = r.getAttribute('data-theme') === 'dark' || (!r.getAttribute('data-theme') && matchMedia('(prefers-color-scheme:dark)').matches);
   r.setAttribute('data-theme', dark ? 'light' : 'dark');
 });
+
+
+// ---- کانزا: زێڕ و زیو (لە چەناڵی BBC DOLAR) ----
+function renderMetals(d){
+  const card = $('metalsCard'), g = d.gold, sv = d.silver;
+  card.classList.toggle('hide', !(g || sv));
+  if (!(g || sv)) return;
+  const perUsd = rate ? rate / 100 : 0;
+  const row = (icon, name, per, big, small) => '<div class="wr"><span class="wf">' + icon + '</span><div class="wn"><b>' + name + '</b><small>' + per + '</small></div><div class="wv"><b>' + big + '</b><small>' + small + '</small></div></div>';
+  let h = '';
+  if (g) {
+    h += '<p class="grp">زێڕ</p>';
+    if (g.ounce) h += row('🥇', 'ئۆنسەی زێڕ', '١ ئۆنسە', fmtU(g.ounce), perUsd ? '= ' + fmt(g.ounce * perUsd) + ' دینار' : '');
+    ['24', '22', '21', '18'].forEach(k => {
+      if (g['k' + k]) h += row('🟡', 'زێڕی عەیار ' + kd(k), 'هەر مسقالێک', fmt(g['k' + k]) + ' دینار', perUsd ? '= ' + fmtU(g['k' + k] / perUsd) : '');
+    });
+  }
+  if (sv) {
+    h += '<p class="grp">زیو</p>';
+    if (sv.sell) h += row('⚪', 'قاڵبی زیو (١ کیلۆ)', 'فرۆشتن', fmtU(sv.sell), perUsd ? '= ' + fmt(sv.sell * perUsd) + ' دینار' : '');
+    if (sv.buy) h += row('⚪', 'قاڵبی زیو (١ کیلۆ)', 'کڕین', fmtU(sv.buy), perUsd ? '= ' + fmt(sv.buy * perUsd) + ' دینار' : '');
+  }
+  const box = $('metalsList');
+  if (box.dataset.k !== h) { box.innerHTML = h; box.dataset.k = h; }
+  const tm = d.times || {};
+  $('metalsSub').textContent = [tm.gold ? 'زێڕ ' + hm(tm.gold) : '', tm.silver ? 'زیو ' + hm(tm.silver) : ''].filter(Boolean).join(' · ');
+}
 
 // ---- نرخی دراوەکانی جیهان (بەشی نوێ و سەربەخۆ) ----
 const WORLD = [
