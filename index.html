@@ -294,6 +294,7 @@ function renderMetals(d){
   }
   if (sv) {
     h += '<p class="grp">زیو</p>';
+    if (sv.deal) h += row('⚪', 'قاڵبی زیو (١ کیلۆ)', 'نرخی مامەڵە', fmtU(sv.deal), perUsd ? '= ' + fmt(sv.deal * perUsd) + ' دینار' : '');
     if (sv.sell) h += row('⚪', 'قاڵبی زیو (١ کیلۆ)', 'فرۆشتن', fmtU(sv.sell), perUsd ? '= ' + fmt(sv.sell * perUsd) + ' دینار' : '');
     if (sv.buy) h += row('⚪', 'قاڵبی زیو (١ کیلۆ)', 'کڕین', fmtU(sv.buy), perUsd ? '= ' + fmt(sv.buy * perUsd) + ' دینار' : '');
   }
