@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>نرخی دۆلار بە دینار</title>
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -101,6 +102,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
 @keyframes spin{to{transform:rotate(360deg)}}
 .grp{margin:14px 0 0;font-size:.78rem;font-weight:800;color:var(--gold-ink)}
 .grp:first-child{margin-top:0}
+#bell.on{background:var(--gold);border-color:var(--gold);color:#1a1405}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom,0px));max-width:488px;margin:0 auto;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-size:.88rem;text-align:center;z-index:20}
 .hide{display:none}
 </style>
 </head>
@@ -110,6 +113,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
     <div class="brand"><span class="sun" aria-hidden="true"></span><h1>نرخی دۆلار</h1></div>
     <div class="tools">
       <span class="pill"><i class="dot"></i><span id="clock">...</span></span>
+      <button id="bell" type="button" class="hide" aria-label="ئاگادارکردنەوە">🔔</button>
       <button id="refresh" type="button" aria-label="نوێکردنەوە"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
       <button id="theme" type="button" aria-label="گۆڕینی ڕووناک و تاریک">◐</button>
     </div>
@@ -155,6 +159,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
     <p class="spread" id="worldMsg">لە بارکردندایە...</p>
     <p class="attr"><a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a></p>
   </section>
+
+  <div class="toast hide" id="toast" role="status"></div>
 
   <p class="credit">Powered by Shko Razgaye</p>
   <p class="fb"><a href="https://www.facebook.com/share/1A8UmARA8X/?mibextid=wwXIfr" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1877F2"/><text x="12.6" y="20" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="21" fill="#fff">f</text></svg><span>Shko Razgay</span></a></p>
@@ -235,6 +241,7 @@ $('chips').addEventListener('click', e => {
   if (!b || b.disabled) return;
   city = b.dataset.c;
   try { localStorage.setItem('city', city); } catch (er) {}
+  syncTag();
   if (window.lastD) apply(window.lastD);
 });
 
@@ -351,6 +358,56 @@ async function loadWorld(){
 }
 loadWorld(); setInterval(loadWorld, 3600000); setInterval(renderWorld, 3000);
 
+
+// ---- ئاگادارکردنەوە (OneSignal) بۆ نرخی دۆلار ----
+const ONESIGNAL_APP_ID = '99fcba8b-895c-4033-b116-2325264ef221';
+let OS = null;
+const cityTag = () => ({ main: 'sul', sulaymaniyah: 'sul', erbil: 'erb', duhok: 'duh', baghdad: 'bag' })[city] || 'sul';
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.classList.remove('hide');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hide'), 5000);
+}
+function refreshBell(){
+  if (!OS) return;
+  try { $('bell').classList.toggle('on', !!OS.User.PushSubscription.optedIn); } catch (e) {}
+}
+function syncTag(){
+  try { if (OS && OS.User.PushSubscription.optedIn) OS.User.addTag('city', cityTag()); } catch (e) {}
+}
+if (ONESIGNAL_APP_ID && ONESIGNAL_APP_ID.indexOf('__') !== 0) {
+  $('bell').classList.remove('hide');
+  const base = location.pathname.replace(/[^/]*$/, '');
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  window.OneSignalDeferred.push(async function (OneSignal) {
+    await OneSignal.init({
+      appId: ONESIGNAL_APP_ID,
+      serviceWorkerPath: base.replace(/^\//, '') + 'OneSignalSDKWorker.js',
+      serviceWorkerParam: { scope: base },
+      notifyButton: { enable: false }
+    });
+    OS = OneSignal;
+    refreshBell();
+    try { OneSignal.User.PushSubscription.addEventListener('change', refreshBell); } catch (e) {}
+  });
+  $('bell').addEventListener('click', async () => {
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const standalone = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+    if (ios && !standalone) { toast('بۆ ئاگادارکردنەوە لەسەر iPhone، سەرەتا لاپەڕەکە بخەرە سەر شاشەی سەرەکی (Share ← Add to Home Screen) و لەوێوە بیکەرەوە.'); return; }
+    if (!OS) { toast('ئاگادارکردنەوە هێشتا ئامادە نییە، چەند چرکەیەک چاوەڕێ بکە.'); return; }
+    try {
+      if (OS.User.PushSubscription.optedIn) {
+        await OS.User.PushSubscription.optOut();
+        toast('ئاگادارکردنەوە ڕاگیرا.');
+      } else {
+        await OS.Notifications.requestPermission();
+        await OS.User.PushSubscription.optIn();
+        OS.User.addTag('city', cityTag());
+        toast(OS.User.PushSubscription.optedIn ? 'ئاگادارکردنەوە چالاک کرا بۆ نرخی ' + ((CITIES.find(c => c[0] === city) || [0, 'سلێمانی'])[1]) + '.' : 'ڕێگەپێدان وەرنەگیرا.');
+      }
+    } catch (e) { toast('نەتوانرا ئاگادارکردنەوە چالاک بکرێت.'); }
+    refreshBell();
+  });
+}
 </script>
 </body>
 </html>
