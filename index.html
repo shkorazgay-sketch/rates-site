@@ -104,6 +104,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
 .grp:first-child{margin-top:0}
 #bell.on{background:var(--gold);border-color:var(--gold);color:#1a1405}
 .toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom,0px));max-width:488px;margin:0 auto;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-size:.88rem;text-align:center;z-index:20}
+.led{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);overflow:visible;pointer-events:none;z-index:2}
+.ledr{fill:none;stroke:#fff;stroke-linecap:round;animation:ledrun 7s linear infinite}
+@keyframes ledrun{to{stroke-dashoffset:-100}}
+@media (prefers-reduced-motion:reduce){.led{display:none}}
 .hide{display:none}
 </style>
 </head>
@@ -123,6 +127,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
 
   <section class="banknote" aria-live="polite">
     <svg class="rosette" id="rosette" viewBox="-150 -150 300 300" aria-hidden="true"></svg>
+    <svg class="led" aria-hidden="true" focusable="false"><defs><filter id="ledglow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.6"/></filter></defs><rect class="ledr" x="0" y="0" width="100%" height="100%" rx="17" ry="17" pathLength="100" filter="url(#ledglow)" style="stroke-dasharray:9 91;animation-delay:-1.19s;stroke-opacity:0.7;stroke-width:5"/><rect class="ledr" x="0" y="0" width="100%" height="100%" rx="17" ry="17" pathLength="100" style="stroke-dasharray:26 74;animation-delay:-0.0s;stroke-opacity:0.1;stroke-width:2"/><rect class="ledr" x="0" y="0" width="100%" height="100%" rx="17" ry="17" pathLength="100" style="stroke-dasharray:19 81;animation-delay:-0.49s;stroke-opacity:0.18;stroke-width:2"/><rect class="ledr" x="0" y="0" width="100%" height="100%" rx="17" ry="17" pathLength="100" style="stroke-dasharray:13 87;animation-delay:-0.91s;stroke-opacity:0.32;stroke-width:2"/><rect class="ledr" x="0" y="0" width="100%" height="100%" rx="17" ry="17" pathLength="100" style="stroke-dasharray:8 92;animation-delay:-1.26s;stroke-opacity:0.55;stroke-width:2.2"/><rect class="ledr" x="0" y="0" width="100%" height="100%" rx="17" ry="17" pathLength="100" style="stroke-dasharray:4 96;animation-delay:-1.54s;stroke-opacity:1;stroke-width:2.4"/></svg>
     <span class="corner">$١٠٠</span>
     <p class="cap" id="cap">١٠٠ دۆلار بە دینار</p>
     <div class="amount"><span class="price" id="price">–</span><span class="unit">دینار</span></div>
