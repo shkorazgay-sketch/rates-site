@@ -117,6 +117,12 @@ body{overflow-x:hidden;overflow-x:clip;max-width:100%}
 h1,.pill{white-space:nowrap}
 .banknote{container-type:inline-size}
 @supports (font-size:1cqw){.price{font-size:clamp(2.2rem,17cqw,4.9rem)}}
+/* Chrome/Android: input و grid ـەکان بە خۆکار پانتر دەبوون لە کارتەکە */
+.conv{grid-template-columns:minmax(0,1fr)}
+.field{min-width:0}
+.field input{flex:1 1 0;width:0;min-width:0}
+.split{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.card,.banknote,.wr,.wn,.wv{min-width:0}
 .hide{display:none}
 </style>
 </head>
